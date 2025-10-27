@@ -1,0 +1,13 @@
+# Replit
+.cache/
+.local/
+.upm/
+.config/
+__pycache__/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log

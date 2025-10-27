@@ -1,0 +1,195 @@
+{% extends "base.html" %}
+
+{% block title %}Create Team - Fantasy Sports League{% endblock %}
+
+{% block content %}
+<div class="create-team-container">
+    <div class="team-header">
+        <h1>Create Your Fantasy Team</h1>
+        <div class="credits-remaining">
+            <span>Credits Remaining: </span>
+            <span id="creditsRemaining" class="credits-value">100.0</span>
+        </div>
+    </div>
+
+    <div class="team-builder">
+        <div class="players-section">
+            <h2>Available Players</h2>
+            <div class="role-filters">
+                <button class="filter-btn active" onclick="filterPlayers('all')">All</button>
+                <button class="filter-btn" onclick="filterPlayers('Batsman')">Batsman</button>
+                <button class="filter-btn" onclick="filterPlayers('Bowler')">Bowler</button>
+                <button class="filter-btn" onclick="filterPlayers('All-Rounder')">All-Rounder</button>
+                <button class="filter-btn" onclick="filterPlayers('Wicket-Keeper')">Wicket-Keeper</button>
+            </div>
+            <div id="playersList" class="players-list"></div>
+        </div>
+
+        <div class="selected-team">
+            <h2>Your Team (<span id="teamCount">0</span>/11)</h2>
+            <input type="text" id="teamName" placeholder="Enter Team Name" class="team-name-input">
+            <div id="selectedPlayers" class="selected-players-list"></div>
+            
+            <div class="captain-section">
+                <h3>Select Captain & Vice Captain</h3>
+                <select id="captainSelect" class="captain-select">
+                    <option value="">Select Captain</option>
+                </select>
+                <select id="viceCaptainSelect" class="captain-select">
+                    <option value="">Select Vice Captain</option>
+                </select>
+            </div>
+            
+            <button onclick="saveTeam()" class="btn-primary btn-large" id="saveTeamBtn" disabled>Save Team</button>
+        </div>
+    </div>
+</div>
+
+<script>
+checkAuth();
+const matchId = {{ match_id }};
+let allPlayers = [];
+let selectedPlayers = [];
+let totalCredits = 100.0;
+
+async function loadPlayers() {
+    try {
+        const response = await fetch(`/api/matches/${matchId}/players`);
+        allPlayers = await response.json();
+        displayPlayers(allPlayers);
+    } catch (error) {
+        console.error('Error loading players:', error);
+    }
+}
+
+function displayPlayers(players) {
+    const playersHtml = players.map(player => {
+        const isSelected = selectedPlayers.find(p => p.id === player.id);
+        return `
+            <div class="player-card ${isSelected ? 'selected' : ''}" data-role="${player.role}">
+                <div class="player-info">
+                    <h4>${player.name}</h4>
+                    <p class="player-role">${player.role}</p>
+                    <p class="player-team">${player.team}</p>
+                </div>
+                <div class="player-credits">${player.credits} Cr</div>
+                <button 
+                    onclick="togglePlayer(${player.id})" 
+                    class="btn-select ${isSelected ? 'btn-remove' : 'btn-add'}"
+                    ${isSelected ? '' : (selectedPlayers.length >= 11 || totalCredits < player.credits ? 'disabled' : '')}
+                >
+                    ${isSelected ? 'Remove' : 'Add'}
+                </button>
+            </div>
+        `;
+    }).join('');
+    
+    document.getElementById('playersList').innerHTML = playersHtml;
+}
+
+function togglePlayer(playerId) {
+    const player = allPlayers.find(p => p.id === playerId);
+    const index = selectedPlayers.findIndex(p => p.id === playerId);
+    
+    if (index > -1) {
+        selectedPlayers.splice(index, 1);
+        totalCredits += player.credits;
+    } else {
+        if (selectedPlayers.length >= 11) {
+            alert('You can only select 11 players');
+            return;
+        }
+        if (totalCredits < player.credits) {
+            alert('Insufficient credits');
+            return;
+        }
+        selectedPlayers.push(player);
+        totalCredits -= player.credits;
+    }
+    
+    updateUI();
+}
+
+function updateUI() {
+    document.getElementById('creditsRemaining').textContent = totalCredits.toFixed(1);
+    document.getElementById('teamCount').textContent = selectedPlayers.length;
+    
+    const selectedHtml = selectedPlayers.map(player => `
+        <div class="selected-player">
+            <span>${player.name} (${player.role})</span>
+            <span>${player.credits} Cr</span>
+            <button onclick="togglePlayer(${player.id})" class="btn-remove-small">×</button>
+        </div>
+    `).join('');
+    
+    document.getElementById('selectedPlayers').innerHTML = selectedHtml || '<p>No players selected</p>';
+    
+    const captainOptions = selectedPlayers.map(p => 
+        `<option value="${p.id}">${p.name}</option>`
+    ).join('');
+    
+    document.getElementById('captainSelect').innerHTML = '<option value="">Select Captain</option>' + captainOptions;
+    document.getElementById('viceCaptainSelect').innerHTML = '<option value="">Select Vice Captain</option>' + captainOptions;
+    
+    document.getElementById('saveTeamBtn').disabled = selectedPlayers.length !== 11;
+    
+    displayPlayers(allPlayers);
+}
+
+function filterPlayers(role) {
+    document.querySelectorAll('.filter-btn').forEach(btn => btn.classList.remove('active'));
+    event.target.classList.add('active');
+    
+    const filtered = role === 'all' ? allPlayers : allPlayers.filter(p => p.role === role);
+    displayPlayers(filtered);
+}
+
+async function saveTeam() {
+    const teamName = document.getElementById('teamName').value;
+    const captainId = document.getElementById('captainSelect').value;
+    const viceCaptainId = document.getElementById('viceCaptainSelect').value;
+    
+    if (!teamName) {
+        alert('Please enter a team name');
+        return;
+    }
+    
+    if (!captainId || !viceCaptainId) {
+        alert('Please select captain and vice captain');
+        return;
+    }
+    
+    if (captainId === viceCaptainId) {
+        alert('Captain and vice captain must be different');
+        return;
+    }
+    
+    try {
+        const response = await fetch('/api/teams/create', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                name: teamName,
+                match_id: matchId,
+                player_ids: selectedPlayers.map(p => p.id),
+                captain_id: parseInt(captainId),
+                vice_captain_id: parseInt(viceCaptainId)
+            })
+        });
+        
+        const data = await response.json();
+        
+        if (response.ok) {
+            alert('Team created successfully!');
+            window.location.href = `/contests/${matchId}`;
+        } else {
+            alert(data.error || 'Failed to create team');
+        }
+    } catch (error) {
+        alert('An error occurred');
+    }
+}
+
+loadPlayers();
+</script>
+{% endblock %}

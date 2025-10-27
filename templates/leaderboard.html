@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+
+{% block title %}Leaderboard - Fantasy Sports League{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <h1>Contest Leaderboard</h1>
+</div>
+
+<div class="leaderboard-container">
+    <table class="leaderboard-table">
+        <thead>
+            <tr>
+                <th>Rank</th>
+                <th>Username</th>
+                <th>Team Name</th>
+                <th>Points</th>
+                <th>Winnings</th>
+            </tr>
+        </thead>
+        <tbody id="leaderboardBody">
+        </tbody>
+    </table>
+</div>
+
+<script>
+const contestId = {{ contest_id }};
+
+async function loadLeaderboard() {
+    try {
+        const response = await fetch(`/api/contests/${contestId}/leaderboard`);
+        const leaderboard = await response.json();
+        
+        const leaderboardHtml = leaderboard.map((entry, index) => {
+            let rankClass = '';
+            if (index === 0) rankClass = 'rank-gold';
+            else if (index === 1) rankClass = 'rank-silver';
+            else if (index === 2) rankClass = 'rank-bronze';
+            
+            return `
+                <tr class="${rankClass}">
+                    <td class="rank">${entry.rank}</td>
+                    <td>${entry.username}</td>
+                    <td>${entry.team_name}</td>
+                    <td class="points">${entry.points}</td>
+                    <td class="winnings">₹${entry.winnings.toFixed(2)}</td>
+                </tr>
+            `;
+        }).join('');
+        
+        document.getElementById('leaderboardBody').innerHTML = leaderboardHtml || '<tr><td colspan="5">No entries yet</td></tr>';
+    } catch (error) {
+        console.error('Error loading leaderboard:', error);
+        document.getElementById('leaderboardBody').innerHTML = '<tr><td colspan="5">Error loading leaderboard</td></tr>';
+    }
+}
+
+loadLeaderboard();
+setInterval(loadLeaderboard, 30000);
+</script>
+{% endblock %}

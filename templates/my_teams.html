@@ -1,0 +1,63 @@
+{% extends "base.html" %}
+
+{% block title %}My Teams - Fantasy Sports League{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <h1>My Teams</h1>
+</div>
+
+<div id="teamsList" class="teams-grid"></div>
+
+<script>
+checkAuth();
+
+async function loadMyTeams() {
+    try {
+        const response = await fetch('/api/teams/my-teams');
+        const teams = await response.json();
+        
+        const teamsHtml = teams.map(team => `
+            <div class="team-card">
+                <div class="team-header">
+                    <h3>${team.name}</h3>
+                    <span class="team-points">${team.total_points} pts</span>
+                </div>
+                <div class="team-match">
+                    <p>${team.match.team_a} vs ${team.match.team_b}</p>
+                </div>
+                <div class="team-details">
+                    <div class="detail-item">
+                        <strong>Captain:</strong> ${team.captain?.name || 'Not set'}
+                    </div>
+                    <div class="detail-item">
+                        <strong>Vice Captain:</strong> ${team.vice_captain?.name || 'Not set'}
+                    </div>
+                    <div class="detail-item">
+                        <strong>Credits Used:</strong> ${team.total_credits.toFixed(1)}/100
+                    </div>
+                </div>
+                <div class="team-players">
+                    <h4>Players (${team.players.length}):</h4>
+                    <div class="players-grid-small">
+                        ${team.players.map(p => `
+                            <div class="player-chip">
+                                <span class="player-name">${p.name}</span>
+                                <span class="player-points">${p.points} pts</span>
+                            </div>
+                        `).join('')}
+                    </div>
+                </div>
+            </div>
+        `).join('');
+        
+        document.getElementById('teamsList').innerHTML = teamsHtml || '<p>You haven\'t created any teams yet. <a href="/matches">Create your first team!</a></p>';
+    } catch (error) {
+        console.error('Error loading teams:', error);
+        document.getElementById('teamsList').innerHTML = '<p>Error loading teams</p>';
+    }
+}
+
+loadMyTeams();
+</script>
+{% endblock %}

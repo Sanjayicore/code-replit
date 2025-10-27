@@ -1,0 +1,125 @@
+{% extends "base.html" %}
+
+{% block title %}Dashboard - Fantasy Sports League{% endblock %}
+
+{% block content %}
+<div class="dashboard">
+    <h1>Welcome, <span id="username"></span>!</h1>
+    
+    <div class="dashboard-stats">
+        <div class="stat-card">
+            <h3>Wallet Balance</h3>
+            <p class="stat-value">₹<span id="dashboardBalance">0</span></p>
+            <button onclick="showAddFunds()" class="btn-secondary">Add Funds</button>
+        </div>
+        <div class="stat-card">
+            <h3>My Teams</h3>
+            <p class="stat-value" id="totalTeams">0</p>
+            <a href="/my-teams" class="btn-secondary">View Teams</a>
+        </div>
+        <div class="stat-card">
+            <h3>Active Contests</h3>
+            <p class="stat-value" id="activeContests">0</p>
+            <a href="/matches" class="btn-secondary">View Contests</a>
+        </div>
+    </div>
+
+    <div class="section">
+        <h2>Upcoming Matches</h2>
+        <div id="upcomingMatches" class="matches-grid"></div>
+    </div>
+</div>
+
+<div id="addFundsModal" class="modal" style="display:none;">
+    <div class="modal-content">
+        <span class="close" onclick="closeAddFunds()">&times;</span>
+        <h2>Add Funds to Wallet</h2>
+        <input type="number" id="fundAmount" placeholder="Enter amount" min="100" step="100">
+        <button onclick="addFunds()" class="btn-primary">Add Funds</button>
+        <p class="note">Note: This is a demo. In production, integrate with payment gateway.</p>
+    </div>
+</div>
+
+<script>
+checkAuth();
+
+async function loadDashboard() {
+    const user = JSON.parse(localStorage.getItem('user'));
+    document.getElementById('username').textContent = user.username;
+    document.getElementById('dashboardBalance').textContent = user.wallet_balance.toFixed(2);
+    
+    try {
+        const response = await fetch('/api/matches');
+        const matches = await response.json();
+        
+        const matchesHtml = matches.filter(m => m.status === 'upcoming').map(match => `
+            <div class="match-card">
+                <div class="match-header">
+                    <span class="match-teams">${match.team_a} vs ${match.team_b}</span>
+                </div>
+                <div class="match-details">
+                    <p>📍 ${match.venue}</p>
+                    <p>📅 ${new Date(match.match_date).toLocaleString()}</p>
+                </div>
+                <div class="match-actions">
+                    <a href="/create-team/${match.id}" class="btn-primary">Create Team</a>
+                    <a href="/contests/${match.id}" class="btn-secondary">View Contests</a>
+                </div>
+            </div>
+        `).join('');
+        
+        document.getElementById('upcomingMatches').innerHTML = matchesHtml || '<p>No upcoming matches</p>';
+        
+        const teamsResponse = await fetch('/api/teams/my-teams');
+        const teams = await teamsResponse.json();
+        document.getElementById('totalTeams').textContent = teams.length;
+        
+    } catch (error) {
+        console.error('Error loading dashboard:', error);
+    }
+}
+
+function showAddFunds() {
+    document.getElementById('addFundsModal').style.display = 'block';
+}
+
+function closeAddFunds() {
+    document.getElementById('addFundsModal').style.display = 'none';
+}
+
+async function addFunds() {
+    const amount = parseFloat(document.getElementById('fundAmount').value);
+    
+    if (!amount || amount < 100) {
+        alert('Please enter a valid amount (minimum ₹100)');
+        return;
+    }
+    
+    try {
+        const response = await fetch('/api/wallet/add-funds', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ amount })
+        });
+        
+        const data = await response.json();
+        
+        if (response.ok) {
+            const user = JSON.parse(localStorage.getItem('user'));
+            user.wallet_balance = data.new_balance;
+            localStorage.setItem('user', JSON.stringify(user));
+            updateWalletDisplay();
+            closeAddFunds();
+            alert('Funds added successfully!');
+            location.reload();
+        } else {
+            alert(data.error || 'Failed to add funds');
+        }
+    } catch (error) {
+        alert('An error occurred');
+    }
+}
+
+loadDashboard();
+</script>
+{% endblock %}

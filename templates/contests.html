@@ -1,0 +1,152 @@
+{% extends "base.html" %}
+
+{% block title %}Contests - Fantasy Sports League{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <h1>Join Contests</h1>
+    <p>Select a contest and compete with other players</p>
+</div>
+
+<div id="contestsList" class="contests-grid"></div>
+
+<div id="joinContestModal" class="modal" style="display:none;">
+    <div class="modal-content">
+        <span class="close" onclick="closeJoinModal()">&times;</span>
+        <h2>Select Your Team</h2>
+        <div id="teamsList"></div>
+        <button onclick="confirmJoin()" class="btn-primary" id="confirmJoinBtn">Join Contest</button>
+    </div>
+</div>
+
+<script>
+checkAuth();
+const matchId = {{ match_id }};
+let selectedContest = null;
+let selectedTeamId = null;
+
+async function loadContests() {
+    try {
+        const response = await fetch(`/api/contests?match_id=${matchId}`);
+        const contests = await response.json();
+        
+        const contestsHtml = contests.map(contest => {
+            const spotsLeft = contest.max_entries - contest.current_entries;
+            const progress = (contest.current_entries / contest.max_entries) * 100;
+            
+            return `
+                <div class="contest-card">
+                    <div class="contest-header">
+                        <h3>${contest.name}</h3>
+                        <span class="prize-pool">Prize Pool: ₹${contest.prize_pool.toLocaleString()}</span>
+                    </div>
+                    <div class="contest-details">
+                        <div class="detail-row">
+                            <span>Entry Fee:</span>
+                            <span class="entry-fee">₹${contest.entry_fee}</span>
+                        </div>
+                        <div class="detail-row">
+                            <span>Spots:</span>
+                            <span>${spotsLeft} of ${contest.max_entries} left</span>
+                        </div>
+                        <div class="progress-bar">
+                            <div class="progress-fill" style="width: ${progress}%"></div>
+                        </div>
+                    </div>
+                    <button 
+                        onclick="openJoinModal(${contest.id})" 
+                        class="btn-primary"
+                        ${contest.status !== 'open' || spotsLeft === 0 ? 'disabled' : ''}
+                    >
+                        ${contest.status !== 'open' ? 'Closed' : spotsLeft === 0 ? 'Full' : 'Join Contest'}
+                    </button>
+                    <a href="/leaderboard/${contest.id}" class="btn-secondary">View Leaderboard</a>
+                </div>
+            `;
+        }).join('');
+        
+        document.getElementById('contestsList').innerHTML = contestsHtml || '<p>No contests available for this match</p>';
+    } catch (error) {
+        console.error('Error loading contests:', error);
+    }
+}
+
+async function openJoinModal(contestId) {
+    selectedContest = contestId;
+    
+    try {
+        const response = await fetch('/api/teams/my-teams');
+        const teams = await response.json();
+        
+        const matchTeams = teams.filter(t => t.match.id === matchId);
+        
+        if (matchTeams.length === 0) {
+            alert('Please create a team first!');
+            window.location.href = `/create-team/${matchId}`;
+            return;
+        }
+        
+        const teamsHtml = matchTeams.map(team => `
+            <div class="team-option" onclick="selectTeam(${team.id})">
+                <input type="radio" name="team" value="${team.id}">
+                <div class="team-info">
+                    <h4>${team.name}</h4>
+                    <p>Captain: ${team.captain?.name || 'Not set'}</p>
+                    <p>Points: ${team.total_points}</p>
+                </div>
+            </div>
+        `).join('');
+        
+        document.getElementById('teamsList').innerHTML = teamsHtml;
+        document.getElementById('joinContestModal').style.display = 'block';
+    } catch (error) {
+        alert('Error loading teams');
+    }
+}
+
+function selectTeam(teamId) {
+    selectedTeamId = teamId;
+    document.querySelectorAll('.team-option').forEach(opt => opt.classList.remove('selected'));
+    event.currentTarget.classList.add('selected');
+}
+
+function closeJoinModal() {
+    document.getElementById('joinContestModal').style.display = 'none';
+    selectedContest = null;
+    selectedTeamId = null;
+}
+
+async function confirmJoin() {
+    if (!selectedTeamId) {
+        alert('Please select a team');
+        return;
+    }
+    
+    try {
+        const response = await fetch(`/api/contests/${selectedContest}/join`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ team_id: selectedTeamId })
+        });
+        
+        const data = await response.json();
+        
+        if (response.ok) {
+            alert('Successfully joined contest!');
+            const user = JSON.parse(localStorage.getItem('user'));
+            user.wallet_balance = data.new_balance;
+            localStorage.setItem('user', JSON.stringify(user));
+            updateWalletDisplay();
+            closeJoinModal();
+            loadContests();
+        } else {
+            alert(data.error || 'Failed to join contest');
+        }
+    } catch (error) {
+        alert('An error occurred');
+    }
+}
+
+loadContests();
+</script>
+{% endblock %}

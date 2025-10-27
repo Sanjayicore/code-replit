@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+
+{% block title %}Matches - Fantasy Sports League{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <h1>All Matches</h1>
+</div>
+
+<div id="matchesList" class="matches-grid"></div>
+
+<script>
+checkAuth();
+
+async function loadMatches() {
+    try {
+        const response = await fetch('/api/matches');
+        const matches = await response.json();
+        
+        const matchesHtml = matches.map(match => `
+            <div class="match-card">
+                <div class="match-status ${match.status}">${match.status.toUpperCase()}</div>
+                <div class="match-header">
+                    <h3>${match.team_a} <span class="vs">vs</span> ${match.team_b}</h3>
+                </div>
+                <div class="match-details">
+                    <p>📍 ${match.venue}</p>
+                    <p>📅 ${new Date(match.match_date).toLocaleString()}</p>
+                </div>
+                <div class="match-actions">
+                    ${match.status === 'upcoming' ? `
+                        <a href="/create-team/${match.id}" class="btn-primary">Create Team</a>
+                        <a href="/contests/${match.id}" class="btn-secondary">View Contests</a>
+                    ` : `
+                        <button class="btn-secondary" disabled>Match ${match.status}</button>
+                    `}
+                </div>
+            </div>
+        `).join('');
+        
+        document.getElementById('matchesList').innerHTML = matchesHtml;
+    } catch (error) {
+        console.error('Error loading matches:', error);
+        document.getElementById('matchesList').innerHTML = '<p>Error loading matches</p>';
+    }
+}
+
+loadMatches();
+</script>
+{% endblock %}
